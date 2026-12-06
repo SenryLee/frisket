@@ -61,8 +61,13 @@ html[data-theme='ink'] {
   --c-shadow: rgb(58 50 36 / 0.09);
   --c-shadow-strong: rgb(58 50 36 / 0.17);
 
-  --c-glass-border: rgb(255 255 255 / 0.7);
+  --c-glass-border: rgb(255 255 255 / 0.72);
   --c-glass-shadow: rgb(58 50 36 / 0.1);
+  --lg-clear-bg: rgb(255 255 255 / 0.54);
+  --lg-frosted-bg: rgb(255 254 250 / 0.8);
+  --lg-rim: rgb(255 255 255 / 0.92);
+  --lg-edge: rgb(26 26 26 / 0.12);
+  --lg-shadow: 0 10px 28px -6px rgb(58 50 36 / 0.15), 0 2px 6px rgb(58 50 36 / 0.08);
 
   color-scheme: light;
 }
@@ -114,8 +119,13 @@ html[data-theme='graphite'] {
   --c-shadow: rgb(0 0 0 / 0.4);
   --c-shadow-strong: rgb(0 0 0 / 0.62);
 
-  --c-glass-border: rgb(255 255 255 / 0.09);
+  --c-glass-border: rgb(255 255 255 / 0.1);
   --c-glass-shadow: rgb(0 0 0 / 0.5);
+  --lg-clear-bg: rgb(48 48 54 / 0.5);
+  --lg-frosted-bg: rgb(36 36 42 / 0.8);
+  --lg-rim: rgb(255 255 255 / 0.32);
+  --lg-edge: rgb(255 255 255 / 0.14);
+  --lg-shadow: 0 14px 36px -6px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.35);
 
   color-scheme: dark;
 }
@@ -165,8 +175,13 @@ html[data-theme='sepia'] {
   --c-shadow: rgb(74 58 32 / 0.1);
   --c-shadow-strong: rgb(74 58 32 / 0.19);
 
-  --c-glass-border: rgb(255 253 247 / 0.7);
+  --c-glass-border: rgb(255 253 247 / 0.72);
   --c-glass-shadow: rgb(74 58 32 / 0.11);
+  --lg-clear-bg: rgb(255 250 240 / 0.58);
+  --lg-frosted-bg: rgb(252 247 236 / 0.84);
+  --lg-rim: rgb(255 253 247 / 0.92);
+  --lg-edge: rgb(107 95 79 / 0.16);
+  --lg-shadow: 0 12px 28px -6px rgb(74 58 32 / 0.18), 0 2px 6px rgb(74 58 32 / 0.08);
 
   color-scheme: light;
 }
@@ -220,8 +235,13 @@ html[data-theme='neon-glass'] {
   --c-shadow: rgb(0 0 0 / 0.55);
   --c-shadow-strong: rgb(0 0 0 / 0.78);
 
-  --c-glass-border: rgb(125 249 199 / 0.16);
+  --c-glass-border: rgb(125 249 199 / 0.18);
   --c-glass-shadow: rgb(0 0 0 / 0.6);
+  --lg-clear-bg: rgb(20 28 44 / 0.48);
+  --lg-frosted-bg: rgb(16 22 36 / 0.76);
+  --lg-rim: rgb(125 249 199 / 0.42);
+  --lg-edge: rgb(199 125 255 / 0.24);
+  --lg-shadow: 0 16px 40px -6px rgb(0 0 0 / 0.7), 0 0 18px rgb(125 249 199 / 0.12);
 
   /* 发光：仅本主题使用，招牌效果的来源 */
   --glow-accent: 0 0 18px rgb(125 249 199 / 0.35);

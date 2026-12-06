@@ -64,12 +64,13 @@
   --radius-full: 999px;
 
   /* ── 控件尺寸（随密度变化）───────────────────────────────── */
-  --control-height: 26px;
-  --control-height-sm: 22px;
+  --control-height: 36px;
+  --control-height-sm: 28px;
   --row-height: 28px;
-  --titlebar-height: 46px;
-  --statusbar-height: 24px;
-  --toolbar-height: 38px;
+  --titlebar-height: 48px;
+  --statusbar-height: 26px;
+  --toolbar-height: 42px;
+  --lg-group-gap: 10px;
   --sidebar-width: 240px;
   --sidebar-width-collapsed: 0px;
   --ai-panel-width: 380px;

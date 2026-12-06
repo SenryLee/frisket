@@ -37,6 +37,7 @@ import OutlineDrawer from './components/OutlineDrawer.vue'
 import Sidebar from './components/Sidebar.vue'
 import StatusBar from './components/StatusBar.vue'
 import Toolbar from './components/Toolbar.vue'
+import { GlassToaster } from '@/liquid-glass'
 import { runToolbarAction } from './components/toolbarActions'
 import type { ToolbarAction } from './components/types'
 
@@ -334,6 +335,7 @@ onBeforeUnmount(() => {
     </div>
     <SettingsPanel v-if="settingsOpen" @close="settingsOpen = false" />
     <FolderPicker />
+    <GlassToaster />
   </div>
 </template>
 
@@ -370,7 +372,11 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
-.app > .title-bar,
+.app > .title-bar {
+  position: relative;
+  z-index: var(--z-panel);
+}
+
 .app__body {
   position: relative;
   z-index: 1;

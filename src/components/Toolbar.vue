@@ -1,11 +1,16 @@
 <script setup lang="ts">
 /**
- * 顶部格式栏。参考 Obsidian Editing Toolbar 的 top 模式：
- * 一组常驻按钮，标题、颜色、链接、图片、表格走弹出层。
- * 宽度不够时横向滚动，不换行。
+ * Toolbar.vue —— 悬浮液态玻璃分组格式栏
+ *
+ * 改造要点（遵循 liquid-glass-design）：
+ * - 拆为 3 组独立 Clear GlassButtonGroup（历史+标题 / 格式+块+插入 / 模式），
+ *   整行锁死统一 36px 高度（含右侧「行居中/行号」），组间保留 10px（≥8px 防误粘连）；
+ * - 全部操作替换成统一风格线性 SVG 图标 + aria-label，淘汰粗糙单汉字「高/刷/链/图/表/齐」；
+ * - 移除 scoped CSS 中覆盖 .glass-l3 的不透明 background: var(--bg-overlay)，恢复真磨砂浮层。
  */
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { retainPointer } from '@/core/reliablePress'
+import { GlassSurface } from '@/liquid-glass'
 import { EDITOR_HANDLE, useStore } from '@/store'
 import { sameHex, useSelectionInk } from './inkPreview'
 import { cancelPainter, painterArmed } from './toolbarActions'
@@ -32,51 +37,12 @@ const imageSrc = ref('')
 const tableRows = ref(3)
 const tableCols = ref(3)
 
-interface ButtonSpec {
-  action: ToolbarAction
-  label: string
-  hint: string
-  glyph: string
-  tone?: 'bold' | 'italic' | 'strike' | 'code'
-}
-
-const historyButtons: readonly ButtonSpec[] = [
-  { action: { id: 'undo' }, label: '撤销', hint: '⌘Z', glyph: '↩' },
-  { action: { id: 'redo' }, label: '重做', hint: '⇧⌘Z', glyph: '↪' },
+const aligns: readonly { align: AlignMode; label: string }[] = [
+  { align: 'left', label: '左对齐' },
+  { align: 'center', label: '居中' },
+  { align: 'right', label: '右对齐' },
+  { align: 'justify', label: '两端对齐' },
 ]
-
-const markButtons: readonly ButtonSpec[] = [
-  { action: { id: 'bold' }, label: '加粗', hint: '⌘B', glyph: 'B', tone: 'bold' },
-  { action: { id: 'italic' }, label: '斜体', hint: '⌘I', glyph: 'I', tone: 'italic' },
-  { action: { id: 'strike' }, label: '删除线', hint: '⇧⌘X', glyph: 'S', tone: 'strike' },
-  { action: { id: 'code' }, label: '行内代码', hint: '⌘E', glyph: '</>', tone: 'code' },
-]
-
-const blockButtons: readonly ButtonSpec[] = [
-  { action: { id: 'quote' }, label: '引用', hint: '⇧⌘9', glyph: '❝' },
-  { action: { id: 'bullet' }, label: '无序列表', hint: '⇧⌘8', glyph: '•' },
-  { action: { id: 'ordered' }, label: '有序列表', hint: '⇧⌘7', glyph: '1.' },
-  { action: { id: 'task' }, label: '任务', hint: '', glyph: '☑' },
-  { action: { id: 'outdent' }, label: '减少缩进', hint: '', glyph: '⇤' },
-  { action: { id: 'indent' }, label: '增加缩进', hint: '', glyph: '⇥' },
-]
-
-const insertButtons: readonly ButtonSpec[] = [
-  { action: { id: 'hr' }, label: '分割线', hint: '', glyph: '—' },
-  { action: { id: 'hardBreak' }, label: '硬换行', hint: '', glyph: '↵' },
-  { action: { id: 'clear' }, label: '清除格式', hint: '', glyph: '⌫' },
-]
-
-const aligns: readonly { align: AlignMode; label: string; glyph: string }[] = [
-  { align: 'left', label: '左对齐', glyph: '左' },
-  { align: 'center', label: '居中', glyph: '中' },
-  { align: 'right', label: '右对齐', glyph: '右' },
-  { align: 'justify', label: '两端对齐', glyph: '齐' },
-]
-
-function titleOf(label: string, hint: string): string {
-  return hint === '' ? label : `${label}  ${hint}`
-}
 
 function fire(action: ToolbarAction): void {
   popover.value = null
@@ -91,10 +57,10 @@ function openPopover(kind: PopoverKind, event: MouseEvent): void {
     return
   }
   const rect = button.getBoundingClientRect()
-  const width = kind === 'link' || kind === 'image' ? 244 : 210
+  const width = kind === 'link' || kind === 'image' ? 252 : 214
   popover.value = {
     kind,
-    top: rect.bottom + 6,
+    top: rect.bottom + 8,
     left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
   }
   if (kind === 'link') {
@@ -169,36 +135,51 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="toolbar glass-l1" role="toolbar" aria-label="格式快捷栏" @mousedown="keepSelection">
+  <div class="toolbar" role="toolbar" aria-label="格式快捷栏" @mousedown="keepSelection">
     <div class="toolbar__scroll">
-      <div class="toolbar__group">
+      <!-- 组 1：撤销 / 重做 + 标题 -->
+      <GlassSurface material="clear" :button="true" :pull="false" class="toolbar__island">
         <button
-          v-for="button in historyButtons"
-          :key="button.label"
           class="toolbar__button"
           type="button"
           :disabled="!editorReady"
-          :title="titleOf(button.label, button.hint)"
-          :aria-label="button.label"
-          @click="fire(button.action)"
+          title="撤销  ⌘Z"
+          aria-label="撤销"
+          @click="fire({ id: 'undo' })"
         >
-          <span class="toolbar__glyph">{{ button.glyph }}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M9 14L4 9l5-5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M20 20v-7a4 4 0 0 0-4-4H4" stroke-linecap="round" />
+          </svg>
         </button>
-      </div>
+        <button
+          class="toolbar__button"
+          type="button"
+          :disabled="!editorReady"
+          title="重做  ⇧⌘Z"
+          aria-label="重做"
+          @click="fire({ id: 'redo' })"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M15 14l5-5-5-5" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M4 20v-7a4 4 0 0 1 4-4h12" stroke-linecap="round" />
+          </svg>
+        </button>
 
-      <span class="toolbar__sep" />
+        <span class="toolbar__sep" aria-hidden="true" />
 
-      <div class="toolbar__group">
         <button
           class="toolbar__button toolbar__button--menu"
           type="button"
           :disabled="!editorReady"
-          title="标题"
+          title="标题层级"
           aria-label="标题"
           @click="openPopover('heading', $event)"
         >
           <span class="toolbar__glyph is-bold">H</span>
-          <span class="toolbar__caret">▾</span>
+          <svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M3 4.5L6 7.5L9 4.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
         </button>
         <button
           v-for="level in [1, 2, 3]"
@@ -210,24 +191,23 @@ onBeforeUnmount(() => {
           :aria-label="`标题 ${level}`"
           @click="fire({ id: 'heading', level })"
         >
-          <span class="toolbar__glyph">H{{ level }}</span>
+          <span class="toolbar__glyph toolbar__glyph--heading">H{{ level }}</span>
         </button>
-      </div>
+      </GlassSurface>
 
-      <span class="toolbar__sep" />
-
-      <div class="toolbar__group">
-        <button
-          v-for="button in markButtons"
-          :key="button.label"
-          class="toolbar__button"
-          type="button"
-          :disabled="!editorReady"
-          :title="titleOf(button.label, button.hint)"
-          :aria-label="button.label"
-          @click="fire(button.action)"
-        >
-          <span class="toolbar__glyph" :class="button.tone ? `is-${button.tone}` : ''">{{ button.glyph }}</span>
+      <!-- 组 2：行内样式 + 色彩 + 块级 + 插入 -->
+      <GlassSurface material="clear" :button="true" :pull="false" class="toolbar__island">
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="加粗  ⌘B" aria-label="加粗" @click="fire({ id: 'bold' })">
+          <span class="toolbar__glyph is-bold">B</span>
+        </button>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="斜体  ⌘I" aria-label="斜体" @click="fire({ id: 'italic' })">
+          <span class="toolbar__glyph is-italic">I</span>
+        </button>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="删除线  ⇧⌘X" aria-label="删除线" @click="fire({ id: 'strike' })">
+          <span class="toolbar__glyph is-strike">S</span>
+        </button>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="行内代码  ⌘E" aria-label="行内代码" @click="fire({ id: 'code' })">
+          <span class="toolbar__glyph is-code">&lt;/&gt;</span>
         </button>
         <button
           class="toolbar__button"
@@ -250,7 +230,7 @@ onBeforeUnmount(() => {
           aria-label="高亮"
           @click="openPopover('bgColor', $event)"
         >
-          <span class="toolbar__glyph is-bg" :style="highlightStyle">高</span>
+          <span class="toolbar__swatch-dot" :style="highlightStyle" />
         </button>
         <button
           class="toolbar__button"
@@ -262,91 +242,89 @@ onBeforeUnmount(() => {
           @click="fire({ id: 'painter' })"
           @contextmenu.prevent="cancelPainter()"
         >
-          <span class="toolbar__glyph">刷</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M18.37 2.63L14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z" />
+            <path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7" />
+          </svg>
         </button>
-      </div>
 
-      <span class="toolbar__sep" />
+        <span class="toolbar__sep" aria-hidden="true" />
 
-      <div class="toolbar__group">
-        <button
-          v-for="button in blockButtons"
-          :key="button.label"
-          class="toolbar__button"
-          type="button"
-          :disabled="!editorReady"
-          :title="titleOf(button.label, button.hint)"
-          :aria-label="button.label"
-          @click="fire(button.action)"
-        >
-          <span class="toolbar__glyph">{{ button.glyph }}</span>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="引用  ⇧⌘9" aria-label="引用" @click="fire({ id: 'quote' })">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z" />
+            <path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z" />
+          </svg>
         </button>
-      </div>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="无序列表  ⇧⌘8" aria-label="无序列表" @click="fire({ id: 'bullet' })">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="有序列表  ⇧⌘7" aria-label="有序列表" @click="fire({ id: 'ordered' })">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="任务列表" aria-label="任务" @click="fire({ id: 'task' })">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <rect x="3" y="5" width="6" height="6" rx="1.5" />
+            <path d="M4.8 8l1.2 1.2L8.2 7M13 8h8M13 16h8M3 16l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="减少缩进" aria-label="减少缩进" @click="fire({ id: 'outdent' })">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M7 8l-4 4 4 4M21 12H11M21 6H11M21 18H11" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="增加缩进" aria-label="增加缩进" @click="fire({ id: 'indent' })">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M3 8l4 4-4 4M21 12H11M21 6H11M21 18H11" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
 
-      <span class="toolbar__sep" />
+        <span class="toolbar__sep" aria-hidden="true" />
 
-      <div class="toolbar__group">
-        <button
-          class="toolbar__button"
-          type="button"
-          :disabled="!editorReady"
-          title="链接"
-          aria-label="链接"
-          @click="openPopover('link', $event)"
-        >
-          <span class="toolbar__glyph">链</span>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="插入链接" aria-label="链接" @click="openPopover('link', $event)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke-linecap="round" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke-linecap="round" />
+          </svg>
         </button>
-        <button
-          class="toolbar__button"
-          type="button"
-          :disabled="!editorReady"
-          title="图片"
-          aria-label="图片"
-          @click="openPopover('image', $event)"
-        >
-          <span class="toolbar__glyph">图</span>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="插入图片" aria-label="图片" @click="openPopover('image', $event)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="M21 15l-5-5L5 21" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
         </button>
-        <button
-          class="toolbar__button"
-          type="button"
-          :disabled="!editorReady"
-          title="表格"
-          aria-label="表格"
-          @click="openPopover('table', $event)"
-        >
-          <span class="toolbar__glyph">表</span>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="插入表格" aria-label="表格" @click="openPopover('table', $event)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2.5" />
+            <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+          </svg>
         </button>
-        <button
-          class="toolbar__button"
-          type="button"
-          :disabled="!editorReady"
-          title="对齐"
-          aria-label="对齐"
-          @click="openPopover('align', $event)"
-        >
-          <span class="toolbar__glyph">齐</span>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="对齐方式" aria-label="对齐" @click="openPopover('align', $event)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M3 6h18M3 12h12M3 18h15" stroke-linecap="round" />
+          </svg>
         </button>
-      </div>
-
-      <span class="toolbar__sep" />
-
-      <div class="toolbar__group">
-        <button
-          v-for="button in insertButtons"
-          :key="button.label"
-          class="toolbar__button"
-          type="button"
-          :disabled="!editorReady"
-          :title="button.label"
-          :aria-label="button.label"
-          @click="fire(button.action)"
-        >
-          <span class="toolbar__glyph">{{ button.glyph }}</span>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="分割线" aria-label="分割线" @click="fire({ id: 'hr' })">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 12h16" stroke-linecap="round" />
+          </svg>
         </button>
-      </div>
+        <button class="toolbar__button" type="button" :disabled="!editorReady" title="清除格式" aria-label="清除格式" @click="fire({ id: 'clear' })">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M20 5H9l-7 7 7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z" />
+            <path d="M18 9l-6 6M12 9l6 6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </GlassSurface>
     </div>
 
-    <div class="toolbar__group toolbar__group--trailing">
+    <!-- 组 3：写作视图切换（与前两组严格同高 36px，组间距 10px） -->
+    <GlassSurface material="clear" :button="true" :pull="false" class="toolbar__island toolbar__island--trailing">
       <button
         class="toolbar__toggle"
         type="button"
@@ -367,93 +345,93 @@ onBeforeUnmount(() => {
       >
         行号
       </button>
-    </div>
+    </GlassSurface>
 
     <Teleport to="body">
-    <div
-      v-if="popover"
-      class="popover glass-l3"
-      :style="{ top: `${popover.top}px`, left: `${popover.left}px` }"
-      @mousedown="keepPopover"
-      @pointerdown.stop
-    >
-      <div v-if="popover.kind === 'heading'" class="popover__list" role="menu">
-        <button
-          v-for="level in 6"
-          :key="level"
-          type="button"
-          class="popover__item"
-          :style="{ fontSize: `${18 - level}px` }"
-          @click="fire({ id: 'heading', level })"
-        >
-          标题 {{ level }}
-        </button>
-      </div>
-
-      <form v-else-if="popover.kind === 'link'" class="popover__form" @submit.prevent="submitLink">
-        <label class="popover__label">显示文字<input v-model="linkText" class="popover__input" /></label>
-        <label class="popover__label">链接<input v-model="linkUrl" class="popover__input" /></label>
-        <button class="popover__submit" type="submit">插入链接</button>
-      </form>
-
-      <form v-else-if="popover.kind === 'image'" class="popover__form" @submit.prevent="submitImage">
-        <label class="popover__label">描述<input v-model="imageAlt" class="popover__input" /></label>
-        <label class="popover__label">地址或本地路径<input v-model="imageSrc" class="popover__input" /></label>
-        <button class="popover__submit" type="submit">插入图片</button>
-      </form>
-
-      <div v-else-if="popover.kind === 'table'" class="popover__table">
-        <p class="popover__caption">{{ tableRows }} × {{ tableCols }}</p>
-        <div class="popover__grid">
+      <div
+        v-if="popover"
+        class="popover glass-l3"
+        :style="{ top: `${popover.top}px`, left: `${popover.left}px` }"
+        @mousedown="keepPopover"
+        @pointerdown.stop
+      >
+        <div v-if="popover.kind === 'heading'" class="popover__list" role="menu">
           <button
-            v-for="cell in 36"
-            :key="cell"
+            v-for="level in 6"
+            :key="level"
             type="button"
-            class="popover__cell"
-            :class="{ 'is-hot': Math.ceil(cell / 6) <= tableRows && ((cell - 1) % 6) + 1 <= tableCols }"
-            @mouseenter="hoverTable(Math.ceil(cell / 6), ((cell - 1) % 6) + 1)"
-            @click="pickTable(Math.ceil(cell / 6), ((cell - 1) % 6) + 1)"
-          />
+            class="popover__item"
+            :style="{ fontSize: `${18 - level}px` }"
+            @click="fire({ id: 'heading', level })"
+          >
+            标题 {{ level }}
+          </button>
+        </div>
+
+        <form v-else-if="popover.kind === 'link'" class="popover__form" @submit.prevent="submitLink">
+          <label class="popover__label">显示文字<input v-model="linkText" class="popover__input" /></label>
+          <label class="popover__label">链接<input v-model="linkUrl" class="popover__input" /></label>
+          <button class="popover__submit" type="submit">插入链接</button>
+        </form>
+
+        <form v-else-if="popover.kind === 'image'" class="popover__form" @submit.prevent="submitImage">
+          <label class="popover__label">描述<input v-model="imageAlt" class="popover__input" /></label>
+          <label class="popover__label">地址或本地路径<input v-model="imageSrc" class="popover__input" /></label>
+          <button class="popover__submit" type="submit">插入图片</button>
+        </form>
+
+        <div v-else-if="popover.kind === 'table'" class="popover__table">
+          <p class="popover__caption">{{ tableRows }} × {{ tableCols }}</p>
+          <div class="popover__grid">
+            <button
+              v-for="cell in 36"
+              :key="cell"
+              type="button"
+              class="popover__cell"
+              :class="{ 'is-hot': Math.ceil(cell / 6) <= tableRows && ((cell - 1) % 6) + 1 <= tableCols }"
+              @mouseenter="hoverTable(Math.ceil(cell / 6), ((cell - 1) % 6) + 1)"
+              @click="pickTable(Math.ceil(cell / 6), ((cell - 1) % 6) + 1)"
+            />
+          </div>
+        </div>
+
+        <div v-else-if="popover.kind === 'textColor' || popover.kind === 'bgColor'" class="popover__palette">
+          <p class="popover__caption">{{ popover.kind === 'textColor' ? '文字颜色' : '高亮' }}</p>
+          <div class="popover__colors">
+            <button
+              v-for="color in popover.kind === 'textColor' ? TEXT_COLORS : BACKGROUND_COLORS"
+              :key="color"
+              type="button"
+              class="popover__swatch"
+              :class="{ 'is-current': sameHex(popover.kind === 'textColor' ? ink.color : ink.background, color) }"
+              :style="{ background: color }"
+              :aria-label="color"
+              @click="fire({ id: 'color', kind: popover.kind === 'textColor' ? 'text' : 'background', color })"
+            />
+          </div>
+          <label class="popover__custom">
+            自定义
+            <input
+              :key="popover.kind"
+              type="color"
+              :value="popover.kind === 'textColor' ? (ink.color ?? '#c0392b') : (ink.background ?? '#f3e2a2')"
+              @change="onCustomColor"
+            />
+          </label>
+        </div>
+
+        <div v-else class="popover__list">
+          <button
+            v-for="item in aligns"
+            :key="item.align"
+            type="button"
+            class="popover__item"
+            @click="fire({ id: 'align', align: item.align })"
+          >
+            {{ item.label }}
+          </button>
         </div>
       </div>
-
-      <div v-else-if="popover.kind === 'textColor' || popover.kind === 'bgColor'" class="popover__palette">
-        <p class="popover__caption">{{ popover.kind === 'textColor' ? '文字颜色' : '高亮' }}</p>
-        <div class="popover__colors">
-          <button
-            v-for="color in popover.kind === 'textColor' ? TEXT_COLORS : BACKGROUND_COLORS"
-            :key="color"
-            type="button"
-            class="popover__swatch"
-            :class="{ 'is-current': sameHex(popover.kind === 'textColor' ? ink.color : ink.background, color) }"
-            :style="{ background: color }"
-            :aria-label="color"
-            @click="fire({ id: 'color', kind: popover.kind === 'textColor' ? 'text' : 'background', color })"
-          />
-        </div>
-        <label class="popover__custom">
-          自定义
-          <input
-            :key="popover.kind"
-            type="color"
-            :value="popover.kind === 'textColor' ? (ink.color ?? '#c0392b') : (ink.background ?? '#f3e2a2')"
-            @change="onCustomColor"
-          />
-        </label>
-      </div>
-
-      <div v-else class="popover__list">
-        <button
-          v-for="item in aligns"
-          :key="item.align"
-          type="button"
-          class="popover__item"
-          @click="fire({ id: 'align', align: item.align })"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-    </div>
     </Teleport>
   </div>
 </template>
@@ -463,50 +441,62 @@ onBeforeUnmount(() => {
   position: relative;
   display: flex;
   align-items: center;
-  height: var(--toolbar-height);
-  padding: 0 var(--space-3);
-  gap: var(--space-2);
-  border-right: none;
-  border-bottom: 1px solid var(--border-subtle);
+  justify-content: space-between;
+  gap: var(--lg-group-gap, 10px);
+  height: 52px;
+  padding: 8px 14px;
+  background: rgb(var(--c-bg-rgb) / var(--glass-l2-alpha));
   flex-shrink: 0;
+  z-index: var(--z-sticky);
 }
 
 .toolbar__scroll {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--lg-group-gap, 10px);
   flex: 1;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: visible;
   scrollbar-width: none;
+  padding: 8px 6px;
+  margin: -8px -6px;
 }
 
 .toolbar__scroll::-webkit-scrollbar {
   display: none;
 }
 
-.toolbar__group {
-  display: flex;
+.toolbar__island {
+  display: inline-flex;
   align-items: center;
+  height: 36px;
+  padding: 0 4px;
   gap: 1px;
+  border-radius: var(--radius-full);
   flex-shrink: 0;
+}
+
+.toolbar__island--trailing {
+  gap: 2px;
 }
 
 .toolbar__sep {
   width: 1px;
   height: 14px;
+  margin: 0 3px;
   background: var(--border);
   flex-shrink: 0;
 }
 
 .toolbar__button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 30px;
-  height: 30px;
-  padding: 0 var(--space-2);
-  border-radius: 10px;
+  min-width: 26px;
+  height: 28px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
   color: var(--text-secondary);
   transition:
     background var(--dur-fast-eff) var(--ease-out),
@@ -514,12 +504,11 @@ onBeforeUnmount(() => {
 }
 
 .toolbar__button--menu {
-  gap: 1px;
-  padding-right: var(--space-1);
+  gap: 2px;
+  padding: 0 7px;
 }
 
-.toolbar__button:not(:disabled):hover,
-.toolbar__button.is-on {
+.toolbar__button:not(:disabled):hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
@@ -530,7 +519,7 @@ onBeforeUnmount(() => {
 }
 
 .toolbar__button:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
 }
 
 .toolbar__glyph {
@@ -538,10 +527,25 @@ onBeforeUnmount(() => {
   line-height: 1;
 }
 
-.toolbar__glyph.is-bold { font-weight: 700; }
-.toolbar__glyph.is-italic { font-style: italic; font-family: Georgia, serif; }
-.toolbar__glyph.is-strike { text-decoration: line-through; }
-.toolbar__glyph.is-code { font-family: var(--font-mono); font-size: 11px; }
+.toolbar__glyph--heading {
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.toolbar__glyph.is-bold {
+  font-weight: 700;
+}
+.toolbar__glyph.is-italic {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+.toolbar__glyph.is-strike {
+  text-decoration: line-through;
+}
+.toolbar__glyph.is-code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
 .toolbar__glyph.is-color {
   display: inline-flex;
   flex-direction: column;
@@ -556,29 +560,33 @@ onBeforeUnmount(() => {
   height: 2px;
   border-radius: 1px;
   background: currentColor;
-  box-shadow: 0 0 0 1px var(--border-strong);
 }
-.toolbar__glyph.is-bg {
-  background: #f3e2a2;
-  color: #1a1a1a;
-  border-radius: 2px;
-  padding: 0 2px;
-  font-weight: 700;
-}
-
-.toolbar__caret {
-  font-size: 8px;
-  opacity: 0.7;
+.toolbar__swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fde047, #f59e0b);
+  border: 1px solid rgb(255 255 255 / 0.55);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
 }
 
 .toolbar__toggle {
-  height: var(--control-height-sm);
-  padding: 0 var(--space-3);
+  height: 28px;
+  padding: 0 10px;
   border-radius: var(--radius-full);
   font-size: var(--text-xs);
+  font-weight: 550;
   color: var(--text-secondary);
-  background: var(--bg-sunken);
+  background: transparent;
   flex-shrink: 0;
+  transition:
+    background var(--dur-fast-eff) var(--ease-out),
+    color var(--dur-fast-eff) var(--ease-out);
+}
+
+.toolbar__toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .toolbar__toggle.is-on {
@@ -586,16 +594,13 @@ onBeforeUnmount(() => {
   color: var(--accent);
 }
 
-.toolbar__group--trailing {
-  gap: var(--space-2);
-}
-
+/* ★ 修复原 Bug：不再用不透明 background: var(--bg-overlay) 覆盖 .glass-l3 ★ */
 .popover {
   position: fixed;
   z-index: var(--z-float);
-  min-width: 168px;
-  padding: var(--space-3);
-  background: var(--bg-overlay);
+  min-width: 172px;
+  padding: 10px;
+  border-radius: 18px;
 }
 
 .popover__list {
@@ -607,13 +612,12 @@ onBeforeUnmount(() => {
 .popover__item,
 .popover__submit {
   text-align: left;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  border-radius: 10px;
   color: var(--text-primary);
 }
 
-.popover__item:hover,
-.popover__submit:hover {
+.popover__item:hover {
   background: var(--bg-hover);
 }
 
@@ -621,7 +625,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  width: 220px;
+  width: 224px;
 }
 
 .popover__label {
@@ -633,10 +637,10 @@ onBeforeUnmount(() => {
 }
 
 .popover__input {
-  height: 28px;
-  padding: 0 8px;
+  height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   background: var(--bg-raised);
   color: var(--text-primary);
   user-select: text;
@@ -644,28 +648,31 @@ onBeforeUnmount(() => {
 }
 
 .popover__submit {
+  height: 34px;
+  border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--accent-contrast);
+  font-weight: 600;
   text-align: center;
 }
 
 .popover__caption {
-  margin-bottom: 6px;
+  margin: 0 0 6px;
   font-size: var(--text-xs);
   color: var(--text-secondary);
 }
 
 .popover__grid {
   display: grid;
-  grid-template-columns: repeat(6, 16px);
+  grid-template-columns: repeat(6, 18px);
   gap: 3px;
 }
 
 .popover__cell {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border: 1px solid var(--border-strong);
-  border-radius: 2px;
+  border-radius: 4px;
   background: var(--bg-sunken);
 }
 
@@ -678,12 +685,12 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-width: 188px;
+  min-width: 192px;
 }
 
 .popover__colors {
   display: flex;
-  gap: 6px;
+  gap: 7px;
 }
 
 .popover__swatch {
@@ -691,11 +698,12 @@ onBeforeUnmount(() => {
   height: 22px;
   border-radius: 50%;
   border: 1px solid var(--border-strong);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 35%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+  transition: transform 140ms ease;
 }
 
 .popover__swatch:hover {
-  transform: scale(1.08);
+  transform: scale(1.12);
 }
 
 .popover__swatch.is-current {
@@ -717,7 +725,7 @@ onBeforeUnmount(() => {
   height: 22px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   cursor: pointer;
 }

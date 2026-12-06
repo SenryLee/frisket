@@ -3,9 +3,10 @@
  * 设置。外观沿用现有主题和皮肤；接口按厂商表配置。
  * 密钥提交后立刻清空输入框，前端只记住有没有密钥。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { CMD } from '@/ipc/commands'
 import { providerById, PROVIDERS, type ProviderProtocol } from '@/core/providers'
+import { GlassTabs, glassTempo, setGlassTempo, showToast, switchThemeWithSweep } from '@/liquid-glass'
 import { useStore } from '@/store'
 import { isTauriRuntime } from '@/store/appearance'
 import {
@@ -24,6 +25,11 @@ const emit = defineEmits<{ close: [] }>()
 const store = useStore()
 const draft = ref<SkinDraft>(loadSkin())
 const tab = ref<'look' | 'api'>('look')
+const quickTempo = ref(glassTempo() === 'quick')
+const SETTINGS_TABS = [
+  { value: 'look', label: '外观' },
+  { value: 'api', label: '接口' },
+] as const
 const importText = ref('')
 const importError = ref('')
 const fonts = fontChoices()
@@ -44,9 +50,31 @@ const listingModels = ref(false)
 const selected = computed(() => providerById(provider.value))
 const showProtocolSwitch = computed(() => provider.value === 'custom')
 
+function onTabChange(value: string): void {
+  if (value === 'look' || value === 'api') tab.value = value
+}
+
+function toggleQuickTempo(): void {
+  quickTempo.value = !quickTempo.value
+  setGlassTempo(quickTempo.value ? 'quick' : 'default')
+  showToast(quickTempo.value ? '已切换为桌面快速节拍（250ms）' : '已切换为完整物理节拍')
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' || (event.metaKey && event.key === '.')) {
+    event.preventDefault()
+    emit('close')
+  }
+}
+
 onMounted(() => {
   applySkin(draft.value)
   void loadApi()
+  window.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
 })
 
 function commit(): void {
@@ -92,10 +120,11 @@ function setTheme(event: Event): void {
   const target = event.target
   if (!(target instanceof HTMLSelectElement)) return
   if (target.value === 'system') {
-    store.appearance.setFollowSystem(true)
+    const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    switchThemeWithSweep(dark ? 'graphite' : 'ink', () => store.appearance.setFollowSystem(true), target)
     return
   }
-  store.appearance.setTheme(target.value)
+  switchThemeWithSweep(target.value, () => store.appearance.setTheme(target.value), target)
 }
 
 function setFontSize(event: Event): void {
@@ -224,19 +253,20 @@ async function listModels(): Promise<void> {
 
 <template>
   <div class="mask" @mousedown.self="emit('close')">
-    <section class="sheet" role="dialog" aria-label="设置" aria-modal="true">
+    <section class="sheet lg-surface lg-surface--frosted" role="dialog" aria-label="设置" aria-modal="true">
       <header class="sheet__head">
         <div>
           <p class="sheet__kicker"><img class="sheet__mark" :src="markUrl" alt="" />Frisket</p>
           <h2>设置</h2>
         </div>
-        <button type="button" class="sheet__close" aria-label="关闭" @click="emit('close')">关闭</button>
+        <GlassTabs
+          :model-value="tab"
+          :options="SETTINGS_TABS"
+          label="设置分区"
+          size="md"
+          @update:model-value="onTabChange"
+        />
       </header>
-
-      <div class="tabs" role="tablist">
-        <button type="button" :class="{ 'is-on': tab === 'look' }" @click="tab = 'look'">外观</button>
-        <button type="button" :class="{ 'is-on': tab === 'api' }" @click="tab = 'api'">接口</button>
-      </div>
 
       <div v-if="tab === 'look'" class="sheet__body">
         <label class="field">
@@ -271,14 +301,40 @@ async function listModels(): Promise<void> {
             <span>模糊 {{ draft.glassBlur ?? 20 }}px</span>
             <input type="range" min="0" max="40" :value="draft.glassBlur ?? 20" @input="setBlur" />
           </label>
-          <label class="check">
-            <input
-              type="checkbox"
-              :checked="store.appearance.prefs.forceOpaque"
-              @change="store.appearance.setForceOpaque(!store.appearance.prefs.forceOpaque)"
-            />
-            强制不透明
-          </label>
+          <div class="switch-row">
+            <div>
+              <div class="switch-row__title">强制不透明</div>
+              <p class="hint">逃生开关：一键关闭全部透明与折射，保留高对比实底。</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="lg-switch"
+              :class="{ 'is-on': store.appearance.prefs.forceOpaque }"
+              :aria-checked="store.appearance.prefs.forceOpaque"
+              aria-label="强制不透明"
+              @click="store.appearance.setForceOpaque(!store.appearance.prefs.forceOpaque)"
+            >
+              <span class="lg-switch__knob" />
+            </button>
+          </div>
+          <div class="switch-row">
+            <div>
+              <div class="switch-row__title">桌面快速节拍（quick）</div>
+              <p class="hint">弹窗 250ms 落位 / 200ms 收起，保留物理弹性曲线。</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="lg-switch"
+              :class="{ 'is-on': quickTempo }"
+              :aria-checked="quickTempo"
+              aria-label="桌面快速节拍"
+              @click="toggleQuickTempo"
+            >
+              <span class="lg-switch__knob" />
+            </button>
+          </div>
         </section>
 
         <section class="group">
@@ -434,6 +490,12 @@ async function listModels(): Promise<void> {
           </button>
         </div>
       </div>
+
+      <footer class="sheet__footer">
+        <button type="button" class="sheet__footer-btn lg-surface lg-surface--clear" @click="emit('close')">
+          完成
+        </button>
+      </footer>
     </section>
   </div>
 </template>
@@ -447,20 +509,102 @@ async function listModels(): Promise<void> {
   align-items: center;
   justify-content: center;
   padding: 28px;
-  background: rgb(18 18 23 / 40%);
+  background: rgb(10 12 18 / 0.42);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .sheet {
-  width: min(680px, 100%);
-  max-height: min(760px, 100%);
+  width: min(640px, 100%);
+  max-height: min(740px, 100%);
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 28px 28px 24px;
-  border-radius: 24px;
-  background: var(--bg-base);
+  padding: 22px 22px 14px;
+  border-radius: 34px;
   color: var(--text-primary);
-  box-shadow: var(--shadow-sm), var(--shadow-lg);
+  animation: lg-dialog-rise calc(240ms * var(--motion-scale, 1)) cubic-bezier(0.34, 1.32, 0.64, 1) both;
+}
+
+@keyframes lg-dialog-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.sheet__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+  margin: 0 -8px;
+}
+
+.sheet__footer-btn {
+  min-width: 112px;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: var(--radius-full);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 4px;
+}
+
+.switch-row__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.lg-switch {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  transition: background calc(200ms * var(--motion-scale, 1)) var(--ease-out);
+}
+
+.lg-switch.is-on {
+  background: var(--accent);
+  border-color: transparent;
+}
+
+.lg-switch__knob {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.22);
+  transition: transform calc(260ms * var(--motion-scale, 1)) cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.lg-switch.is-on .lg-switch__knob {
+  transform: translateX(20px);
+}
+
+.lg-switch:active .lg-switch__knob {
+  transform: scale(1.18, 0.92);
+}
+
+.lg-switch.is-on:active .lg-switch__knob {
+  transform: translateX(18px) scale(1.18, 0.92);
 }
 
 .sheet__head {
@@ -560,10 +704,10 @@ async function listModels(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px;
+  padding: 16px;
   border-radius: 20px;
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-sm);
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
 }
 
 .group h3 {
@@ -751,6 +895,31 @@ button:disabled {
 }
 
 input[type='range'] {
-  accent-color: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-active);
+  outline: none;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--lg-clear-bg, #fff);
+  border: 1px solid var(--lg-edge, var(--border-strong));
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim, #fff),
+    0 2px 8px rgb(0 0 0 / 0.22);
+  cursor: pointer;
+  transition: transform calc(180ms * var(--motion-scale, 1)) cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+input[type='range']:active::-webkit-slider-thumb {
+  transform: scale(1.24, 1.12);
 }
 </style>

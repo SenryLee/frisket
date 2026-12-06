@@ -12,6 +12,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref } from 'vue'
 import { CMD } from '@/ipc/commands'
 import { fileStem } from '@/core/filename'
+import { GlassSurface, GlassTabs, showToast } from '@/liquid-glass'
 import { EDITOR_HANDLE, loadHistory, useStore } from '@/store'
 import { isTauriRuntime } from '@/store/appearance'
 import { formatCount, formatRelativeTime, shortenPath } from '@/store/format'
@@ -33,11 +34,14 @@ type MenuKind = 'history' | 'file'
 const menu = ref<{ x: number; y: number; path: string; kind: MenuKind } | null>(null)
 const renaming = ref<{ path: string; draft: string } | null>(null)
 const renameInput = ref<HTMLInputElement | null>(null)
-const notice = ref('')
 /** 右键「移除」之后才进入勾选。平时列表前面没有复选框。 */
 const picking = ref(false)
 const picked = ref<string[]>([])
-let noticeTimer = 0
+
+const PANE_TABS = [
+  { value: 'history', label: '历史' },
+  { value: 'folders', label: '文件夹' },
+] as const
 
 function openMenu(event: MouseEvent, path: string, kind: MenuKind = 'file'): void {
   event.preventDefault()
@@ -75,12 +79,8 @@ function closeMenu(): void {
   menu.value = null
 }
 
-function showNotice(text: string, duration = 1600): void {
-  notice.value = text
-  window.clearTimeout(noticeTimer)
-  noticeTimer = window.setTimeout(() => {
-    notice.value = ''
-  }, duration)
+function showNotice(text: string, duration = 2600): void {
+  showToast(text, { duration })
 }
 
 async function reveal(path: string): Promise<void> {
@@ -199,7 +199,6 @@ window.addEventListener(SIDEBAR_NOTICE, onSidebarNotice)
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener(SIDEBAR_NOTICE, onSidebarNotice)
-  window.clearTimeout(noticeTimer)
 })
 
 function openDocument(id: string): void {
@@ -245,38 +244,55 @@ function pickOpen(): void {
 function retryLoadHistory(): void {
   void loadHistory()
 }
+
+function onPaneTabChange(value: string): void {
+  if (value === 'history' || value === 'folders') showPane(value)
+}
 </script>
 
 <template>
   <aside class="sidebar glass-l1" aria-label="侧栏" @contextmenu.prevent>
     <div class="sidebar__header">
-      <div class="sidebar__switch" role="tablist" aria-label="侧栏内容">
-        <button
+      <GlassTabs
+        :model-value="store.library.pane"
+        :options="PANE_TABS"
+        label="侧栏内容"
+        size="sm"
+        class="sidebar__tabs"
+        @update:model-value="onPaneTabChange"
+      />
+      <div class="sidebar__header-actions">
+        <GlassSurface
+          as="button"
+          material="clear"
+          :button="true"
+          :pull="false"
+          class="sidebar__header-icon"
           type="button"
-          role="tab"
-          :aria-selected="store.library.pane === 'history'"
-          :class="{ 'is-on': store.library.pane === 'history' }"
-          @click="showPane('history')"
+          title="新建 ⌘N"
+          aria-label="新建文档"
+          @click="createDocument"
         >
-          历史
-        </button>
-        <button
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" stroke-linecap="round" />
+          </svg>
+        </GlassSurface>
+        <GlassSurface
+          as="button"
+          material="clear"
+          :button="true"
+          :pull="false"
+          class="sidebar__header-icon"
           type="button"
-          role="tab"
-          :aria-selected="store.library.pane === 'folders'"
-          :class="{ 'is-on': store.library.pane === 'folders' }"
-          @click="showPane('folders')"
+          :title="openTitle"
+          :aria-label="openTitle"
+          @click="pickOpen"
         >
-          文件夹
-        </button>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+          </svg>
+        </GlassSurface>
       </div>
-      <span class="sidebar__header-spacer" />
-      <button class="sidebar__header-button" type="button" title="新建 ⌘N" @click="createDocument">
-        新建
-      </button>
-      <button class="sidebar__header-button" type="button" :title="openTitle" @click="pickOpen">
-        打开
-      </button>
     </div>
 
     <!-- 列表容器。min-height:0 是必需的：flex 子项默认不缩，
@@ -394,7 +410,6 @@ function retryLoadHistory(): void {
       }}</span>
     </div>
 
-    <p v-if="notice" class="sidebar__notice" role="status">{{ notice }}</p>
   </aside>
 
   <Teleport to="body">
@@ -405,7 +420,7 @@ function retryLoadHistory(): void {
       @contextmenu.prevent="closeMenu"
     >
       <div
-        class="sidebar__menu"
+        class="sidebar__menu glass-l3"
         role="menu"
         :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
         @mousedown.stop
@@ -439,7 +454,7 @@ function retryLoadHistory(): void {
   <Teleport to="body">
     <div v-if="renaming" class="sidebar__menu-mask" @mousedown="cancelRename">
       <form
-        class="sidebar__rename"
+        class="sidebar__rename lg-surface lg-surface--frosted"
         :style="{ left: '50%', top: '28%' }"
         @mousedown.stop
         @submit.prevent="commitRename"

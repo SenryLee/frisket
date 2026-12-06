@@ -723,11 +723,12 @@ function onComposerKeydown(event: KeyboardEvent): void {
   gap: 10px;
   padding: 16px;
   border-radius: 20px;
-  background: #fff;
-  color: #121217;
+  background: var(--lg-frosted-bg, var(--bg-raised));
+  border: 1px solid var(--lg-edge, var(--border-subtle));
+  color: var(--text-primary);
   box-shadow:
-    0 1px 2px rgb(18 18 23 / 6%),
-    0 10px 28px rgb(18 18 23 / 8%);
+    inset 0 1px 0 var(--lg-rim, rgb(255 255 255 / 0.2)),
+    var(--shadow-md);
 }
 
 .card__kicker,
@@ -735,19 +736,19 @@ function onComposerKeydown(event: KeyboardEvent): void {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #6e6f84;
+  color: var(--text-muted);
 }
 
 .card__quote,
 .card__body {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.65;
   white-space: pre-wrap;
 }
 
 .card__quote {
-  color: #30303f;
+  color: var(--text-secondary);
 }
 
 .card__top,
@@ -772,7 +773,7 @@ function onComposerKeydown(event: KeyboardEvent): void {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #b62b2b;
+  color: var(--danger);
 }
 
 .diff {
@@ -792,24 +793,24 @@ function onComposerKeydown(event: KeyboardEvent): void {
 .diff__mark {
   display: inline-block;
   width: 1.1em;
-  color: #6e6f84;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .diff__line.is-remove,
 .diff__fragment .is-remove {
-  background: #fde8e8;
+  background: rgb(239 68 68 / 0.18);
   text-decoration: line-through;
 }
 
 .diff__line.is-add,
 .diff__fragment .is-add {
-  background: #e7f6ea;
+  background: rgb(34 197 94 / 0.18);
 }
 
 .diff__line.is-same,
 .diff__fragment .is-equal {
-  color: #6e6f84;
+  color: var(--text-muted);
 }
 
 .revert {
@@ -836,33 +837,36 @@ function onComposerKeydown(event: KeyboardEvent): void {
 
 .pill,
 .pills button {
-  height: 32px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: 999px;
-  background: #f6f7fa;
-  color: #121217;
-  font-size: 13px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
   font-weight: 600;
+  transition: background var(--dur-fast-eff) var(--ease-out);
 }
 
 .pill:hover,
 .pills button:hover:not(:disabled) {
-  background: #e3f4fd;
+  background: var(--accent-muted);
+  color: var(--accent);
 }
 
 .primary {
   height: 36px;
   padding: 0 16px;
   border-radius: 999px;
-  background: #3cb1e6;
-  color: #121217;
+  background: var(--accent);
+  color: var(--accent-contrast);
   font-weight: 650;
 }
 
 .text {
   height: 32px;
   padding: 0 8px;
-  color: #6e6f84;
+  color: var(--text-muted);
   background: transparent;
 }
 
@@ -871,12 +875,14 @@ function onComposerKeydown(event: KeyboardEvent): void {
   padding: 10px 12px;
   border-radius: 16px;
   background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
 }
 
 .bubble.is-user {
   align-self: flex-end;
-  background: #121217;
-  color: #fff;
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-contrast);
 }
 
 .bubble__text {
@@ -891,7 +897,7 @@ function onComposerKeydown(event: KeyboardEvent): void {
   align-items: center;
   gap: 5px;
   margin: 0;
-  color: #6e6f84;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -899,7 +905,7 @@ function onComposerKeydown(event: KeyboardEvent): void {
   width: 6px;
   height: 6px;
   border-radius: 99px;
-  background: #3cb1e6;
+  background: var(--accent);
   animation: ai-dot 1s infinite ease-in-out;
 }
 
