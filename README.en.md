@@ -80,9 +80,11 @@ After Frisket has been opened once, double-clicking a `.md` file in Finder opens
 
 ## Appearance
 
-Four appearances: Ink, Graphite, Sepia, and Neon Glass. Ink and Graphite can follow the system light and dark setting. Settings also change type size, foreground color, glass opacity, and the wallpaper.
+Four appearances: Ink, Graphite, Sepia, and Neon Glass. Ink and Graphite can follow the system light and dark setting. Settings also change type size, foreground color, glass opacity, wallpaper, and motion tempo.
 
-macOS 26 and later use liquid glass. Earlier releases use the HUD material. The title bar is transparent and drags the window. If the glass turns white or the edges slip, turn transparency off in Settings. The surface becomes opaque, and the app does not need a restart.
+Glass follows a single-layer discipline: macOS 26 and later use native liquid glass for the window frame, and earlier releases use the HUD material; the sidebar and editor no longer stack a second frontend blur on top, keeping the body high-contrast and legible. Interactive controls—the title-bar pill group, three floating 36px format islands, the selection following bar over live prose, and sliding tab lenses—share one WebGL2 context for edge refraction and hue-preserving press glow, stopping completely at rest. Switching themes sweeps a theme-matched distortion wave across the window. Settings, folder picker, and rename dialogs use concentric frosted glass panes, paired with a stacked bottom-right toast surface.
+
+If glass ever gets in the way, turn on Force Opaque in Settings (or system Reduce Transparency / Reduce Motion) to switch immediately to crisp opaque surfaces without restarting. Desktop quick tempo (`quick`, 250ms settle) is on by default and can be toggled in Settings.
 
 Typewriter mode keeps the line you are writing in the middle of the view. It scrolls. It does not change the Markdown.
 
@@ -180,6 +182,7 @@ The repository holds the source needed to build the app again. The middle column
 | `components/` | The visible controls. Each file is one piece: toolbar, sidebar, folders, outline, title bar, settings, the following bar, the AI pane, or the save-folder picker. |
 | `core/` | Rules kept off the screen: how marks wrap, where Return lands, how headings become an outline, how history rows are omitted, and how a button runs on the first press. |
 | `editor/` | CodeMirror 6. Markers hide away from the caret, headings and emphasis take their own colors, and images draw as previews. The file stays plain Markdown. |
+| `liquid-glass/` | Control-level Liquid Glass layer: `vendor/` holds the zero-dependency shared WebGL2 engine, DOM snapshot, and wave sweep, wrapped for Vue 3 by `useLiquidGlass`, `GlassSurface`, `GlassTabs`, `GlassToaster`, and `themeSweep`. |
 | `store/` | UI state: theme, history, autosave, sidebar folders, skin, wallpaper, and AI. The document text stays in the editor. |
 | `ipc/commands.ts` | Command names the interface sends to Rust. Open, save, rename, folder listing, history removal, and AI requests share one list. |
 | `styles/` | Colors for the four appearances, plus glass, the sidebar, the outline, and type size. A theme change only sets `data-theme`. |
@@ -189,14 +192,14 @@ The repository holds the source needed to build the app again. The middle column
 
 | File | What it does |
 |---|---|
-| `Toolbar.vue` | The top format bar. Headings, color, links, images, and tables open from here. A press keeps the editor selection, and the button runs once. |
-| `FollowingBar.vue` | A small format bar beside the selection. It shares write operations and the format painter with the top bar. |
-| `Sidebar.vue` | The file sidebar, split into History and Folders, with one Open button. History rows can be checked and removed together. That edits the list only. |
+| `Toolbar.vue` | Three floating 36px Liquid Glass format islands with crisp linear SVG icons. Headings, colors, links, images, and tables open as frosted popovers while keeping the editor selection intact. |
+| `FollowingBar.vue` | Clear WebGL2 Liquid Glass bar floating beside the selection, refracting live prose underneath with a highlight palette and direct AI rewrite/fix triggers. |
+| `Sidebar.vue` | File sidebar with a sliding `GlassTabs` lens between History and Folders, 32px glass action buttons, and notifications routed to the global `GlassToaster`. |
 | `LibraryFolders.vue` | The folder page. Pinned folders fold level by level. Removing one leaves the files on disk. |
-| `OutlineDrawer.vue` | The heading outline. Resting on 目录 slides it out; a click pins it. Pinned, it can be resized and takes the left column. |
-| `AppTitleBar.vue` | The transparent title bar. The drag layer sits behind the buttons. The filename, settings, theme, and AI switch live here. |
-| `SettingsPanel.vue` | Settings for appearance, type size, glass, and wallpaper. After a key is saved, the field clears. The page only remembers that a key exists. |
-| `FolderPicker.vue` | Asks for a folder on a new document or the first save. The last five folders are direct choices. |
+| `OutlineDrawer.vue` | Heading outline with a floating glass edge pill that peeks a frosted drawer on hover and docks on click with drag-to-resize. |
+| `AppTitleBar.vue` | Transparent title bar with centered document title, a unified 36px settings & wave-theme glass pill group, and a tinted AI toggle. |
+| `SettingsPanel.vue` | Concentric frosted dialog for appearance, type size, glass, wallpaper, quick tempo toggle, and API config. Saved keys clear immediately from the field. |
+| `FolderPicker.vue` | Concentric frosted dialog for choosing a save folder on new/first save, listing the last five folders with `Esc` / `⌘.` dismiss. |
 | `AiPanel.vue` | The conversation on the right. Selecting text does not send it to a model. |
 | `AiPanelShell.vue` | The frame around the AI pane: position, glass, and collapse. The conversation sits inside it. |
 | `StatusBar.vue` | The counts along the bottom. The numbers come from the editor. This bar does not read the document itself. |
@@ -247,3 +250,5 @@ These stay on the machine that builds Frisket, or they live only on the Release.
 ## License
 
 [MIT](LICENSE)
+
+Control-level WebGL2 Liquid Glass shaders, DOM snapshot, and page wave sweep are adapted from [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) (MIT).
